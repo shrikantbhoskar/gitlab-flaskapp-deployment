@@ -1,0 +1,66 @@
+stages:
+  - build
+  - push
+  - deploy
+
+variables:
+  IMAGE_NAME: "shrikant0786/flask-app"
+  IMAGE_TAG: "latest"
+  CONTAINER_NAME: "flask-app"
+
+build_image:
+  stage: build
+  tags:
+    - dev
+  script:
+    - echo "Building Docker Image..."
+    - docker build -t $IMAGE_NAME:$IMAGE_TAG .
+  only:
+    - master
+
+push_image:
+  stage: push
+  tags:
+    - dev
+  script:
+    - echo "Logging into DockerHub..."
+    - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
+    - echo "Available Docker Images:"
+    - docker images
+    - echo "Pushing Docker Image..."
+    - docker push $IMAGE_NAME:$IMAGE_TAG
+  only:
+    - master
+
+deploy_app:
+  stage: deploy
+  tags:
+    - dev
+  script:
+    - echo "Logging into DockerHub..."
+    - echo "$DOCKER_PASSWORD" | docker login -u "$DOCKER_USERNAME" --password-stdin
+
+    - echo "Stopping old container..."
+    - docker rm -f $CONTAINER_NAME || true
+
+    - echo "Pulling latest image..."
+    - docker pull $IMAGE_NAME:$IMAGE_TAG
+
+    - echo "Deploying Flask App..."
+    - |
+      docker run -d \
+        --name $CONTAINER_NAME \
+        --network two-tier \
+        -p 5000:5000 \
+        -e MYSQL_HOST=mysql \
+        -e MYSQL_USER=root \
+        -e MYSQL_PASSWORD=root \
+        -e MYSQL_DB=devops \
+        $IMAGE_NAME:$IMAGE_TAG
+
+    - sleep 5
+    - echo "Checking running containers..."
+    - docker ps | grep $CONTAINER_NAME
+  only:
+    - master
+
